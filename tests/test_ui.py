@@ -82,6 +82,12 @@ class _Stub:
         for name in ("send_color", "send_breathing", "send_cycle"):
             setattr(device, name, self._recorder(name))
         device.send_off = self._recorder("send_off")
+        # The plain M711 is absent unless a test plugs the simulated one in;
+        # detection must not depend on what is connected to this machine.
+        from m711pro.core import cobra_device
+        self._saved_cobra = (cobra_device.find, cobra_device.open_cobra)
+        cobra_device.find = lambda sysfs=None: None
+        cobra_device.open_cobra = lambda force=False, finder=None: tripwire()
         # The pages persist choices (DPI mode, language, last effect). Without
         # this the suite wrote into the developer's real state.json.
         self._saved_state = (state.load, state.save)
@@ -100,6 +106,8 @@ class _Stub:
         for name, original in self._saved.items():
             setattr(device, name, original)
         state.load, state.save = self._saved_state
+        from m711pro.core import cobra_device
+        cobra_device.find, cobra_device.open_cobra = self._saved_cobra
 
 
 def _window():
@@ -482,3 +490,153 @@ def test_the_diagram_and_the_protocol_agree_on_button_numbers():
     from m711pro.ui.qt import MouseDiagram
     diagram = {index: n for n, (_, index, _r) in MouseDiagram.BUTTONS.items()}
     assert diagram == protocol.BUTTON_NUMBERS
+
+
+
+# --- The plain M711 (non-Pro): detection and its own pages ---------------------
+def _with_cobra(stub, pro=False, revision=0x0712):
+    """Plug the simulated M711 in (and unplug the Pro unless pro=True)."""
+    from m711pro.core import cobra_device
+    from test_cobra_device import FakeCobra
+    fake = FakeCobra()
+    cobra_device.find = lambda sysfs=None: ("/dev/hidraw9", revision)
+    cobra_device.open_cobra = lambda force=False, finder=None: cobra_device.Cobra(
+        fake, revision=revision, settle=0, force=force)
+    if not pro:
+        device.find_devices = lambda: []
+    return fake
+
+
+def test_an_m711_alone_gets_its_own_pages_and_a_notice():
+    if not HAVE_QT:
+        return
+    from m711pro.ui import cobra_qt
+    stub = _Stub(); stub.install()
+    try:
+        _with_cobra(stub)
+        _, window = _window()
+        assert window.model == "cobra"
+        assert isinstance(window.dpi, cobra_qt.CobraDpiPage)
+        assert "M711 detected" in window.detected.text()
+        assert window.model_btns == {}                  # nothing to switch to
+    finally:
+        stub.restore()
+
+
+def test_both_mice_offer_a_switch_and_remember_it():
+    if not HAVE_QT:
+        return
+    stub = _Stub(); stub.install()
+    try:
+        _with_cobra(stub, pro=True)
+        _, window = _window()
+        assert window.models == ["pro", "cobra"] and window.model == "pro"
+        window._set_model("cobra")
+        assert window.model == "cobra" and stub.state["model"] == "cobra"
+        assert "M711 detected" in window.detected.text()
+    finally:
+        stub.restore()
+
+
+def test_no_mouse_falls_back_to_the_pro_pages():
+    if not HAVE_QT:
+        return
+    stub = _Stub(); stub.install()
+    device.find_devices = lambda: []
+    try:
+        _, window = _window()
+        assert window.model == "pro" and window.models == []
+        assert "No mouse detected" in window.detected.text()
+    finally:
+        stub.restore()
+
+
+def test_m711_pages_open_and_read_without_writing():
+    if not HAVE_QT:
+        return
+    from PySide6.QtTest import QTest
+    stub = _Stub(); stub.install()
+    try:
+        fake = _with_cobra(stub)
+        _, window = _window()
+        for index in range(len(window.nav_btns)):
+            window._go(index)
+            _qt().processEvents()
+        QTest.qWait(500)
+        assert not fake.writes()
+        assert window.dpi.rows[2].real.text() == "now ≈2000"     # factory 2d
+        assert window.buttons.rows[6].action.currentData() == "dpi+"
+        assert window.lighting.bright.value() == 2
+    finally:
+        stub.restore()
+
+
+def test_m711_dpi_preset_writes_every_profile():
+    if not HAVE_QT:
+        return
+    from m711pro.core import cobra_protocol as c
+    stub = _Stub(); stub.install()
+    try:
+        fake = _with_cobra(stub)
+        _, window = _window()
+        window._go(1)
+        window.dpi.presets[800].click()
+        assert all(fake.mem[c.dpi_addr(p) + 1] == c.dpi_to_code(800) for p in range(5))
+        assert window.dpi.single.dpi() == 800
+    finally:
+        stub.restore()
+
+
+def test_m711_button_change_can_target_only_the_active_profile():
+    if not HAVE_QT:
+        return
+    from m711pro.core import cobra_protocol as c
+    stub = _Stub(); stub.install()
+    try:
+        fake = _with_cobra(stub)
+        _, window = _window()
+        window._go(2)
+        page = window.buttons
+        page.all_profiles.setChecked(False)
+        row = page.rows[6]
+        row.action.setCurrentIndex(row.action.findData("playpause"))
+        slot = c.PHYSICAL_BUTTONS[6][0]
+        assert fake.mem[c.button_addr(0, slot):c.button_addr(0, slot) + 4] == \
+            c.ACTIONS["playpause"]
+        assert fake.mem[c.button_addr(1, slot):c.button_addr(1, slot) + 4] == \
+            c.ACTIONS["dpi+"]                                    # profile 2 kept
+    finally:
+        stub.restore()
+
+
+def test_m711_brightness_slider_sends_after_a_keyboard_move():
+    if not HAVE_QT:
+        return
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QAbstractSlider
+    from m711pro.core import cobra_protocol as c
+    stub = _Stub(); stub.install()
+    try:
+        fake = _with_cobra(stub)
+        _, window = _window()
+        window._go(0)
+        window.lighting.bright.triggerAction(QAbstractSlider.SliderSingleStepSub)
+        QTest.qWait(700)
+        assert all(fake.mem[c.led_addr(p) + 6] == 1 for p in range(5))
+    finally:
+        stub.restore()
+
+
+def test_m711_untested_revision_reads_but_refuses_to_write():
+    if not HAVE_QT:
+        return
+    stub = _Stub(); stub.install()
+    try:
+        fake = _with_cobra(stub, revision=0x0112)
+        _, window = _window()
+        window._go(1)
+        window.dpi.presets[800].click()
+        assert not fake.writes()
+        assert "0x0112" in window.status.text()
+    finally:
+        stub.restore()
