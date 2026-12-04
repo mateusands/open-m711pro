@@ -9,7 +9,7 @@ import io
 import contextlib
 
 from m711pro.cli import commands
-from m711pro.core import device, protocol, state
+from m711pro.core import cobra_device, device, protocol, state
 
 
 # --- Harness ----------------------------------------------------------------
@@ -36,12 +36,17 @@ def stubbed(**overrides):
         setattr(device, name, value)
     state.load = lambda: {}
     state.save = lambda _state: None
+    # the hint for a connected non-Pro M711 reads sysfs; keep tests independent
+    # of whatever is plugged into the machine running them
+    saved_find = cobra_device.find
+    cobra_device.find = lambda sysfs=None: None
     try:
         yield
     finally:
         for name, value in originals.items():
             setattr(device, name, value)
         state.load, state.save = saved_state
+        cobra_device.find = saved_find
 
 
 class Recorder:

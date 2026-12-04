@@ -162,3 +162,10 @@ def test_every_action_round_trips_and_has_a_name():
         assert c.action_name(action) in (name, c.ALIASES.get(name, name))
     assert c.ACTIONS["dpi+"] == bytes([0x8A, 0, 0, 0])      # factory, button 6
     assert c.ACTIONS["ledmode"] == bytes([0x9B, 4, 0, 0])   # factory, button 8
+
+
+def test_the_eight_physical_buttons_map_to_distinct_slots():
+    slots = [slot for slot, _ in c.PHYSICAL_BUTTONS.values()]
+    assert sorted(c.PHYSICAL_BUTTONS) == list(range(1, 9))
+    assert sorted(slots) == list(range(8))           # 8 (unknown 8d) not offered
+    assert [c.PHYSICAL_BUTTONS[n][0] for n in (6, 7, 8)] == [5, 6, 7]

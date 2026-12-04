@@ -211,6 +211,22 @@ ACTIONS = {
 }
 ALIASES = {}
 
+# Number shown in the interface's mouse drawing -> (memory slot, where it is).
+# The three top buttons (slots 5, 6, 7, front to back) were identified by the
+# owner pressing each one; the rest follow the factory actions (85 = forward,
+# 84 = back). Slot 8 holds 8d, an unknown function (perhaps the button under
+# the mouse); slots 9-11 are empty from the factory. Neither is offered.
+PHYSICAL_BUTTONS = {
+    1: (0, "left click"),
+    2: (1, "right click"),
+    3: (2, "wheel"),
+    4: (4, "side, back"),
+    5: (3, "side, front"),
+    6: (5, "top, nearest the wheel"),
+    7: (6, "top, middle"),
+    8: (7, "top, furthest"),
+}
+
 
 def action_name(record):
     record = bytes(record)
