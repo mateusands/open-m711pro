@@ -21,6 +21,8 @@ Usage:
 
     python3 main.py setup          # install the udev rule and the menu entry
     python3 main.py setup --uninstall
+
+    python3 main.py cobra          # the plain M711 (non-Pro): see `cobra help`
 """
 import os
 import sys
@@ -294,7 +296,28 @@ def _cmd_setup(args):
     raise SystemExit(f"Usage: {PROG} setup [--uninstall]")
 
 
+def _cmd_cobra(argv):
+    from . import cobra
+    return cobra.run(argv, PROG)
+
+
+def _error(exc):
+    """The error message, plus a pointer when the mouse is the plain M711.
+
+    The commands above drive the M711 Pro; with only the non-Pro M711
+    plugged in they find nothing, which used to read as "mouse not found".
+    """
+    message = f"Error: {exc}"
+    if isinstance(exc, device.DeviceNotFound) and not isinstance(exc, device.NoPermission):
+        from ..core import cobra_device
+        if cobra_device.find() is not None:
+            message += (f"\nAn M711 (non-Pro, 04d9:fc30) is connected — it has its own "
+                        f"commands: {PROG} cobra")
+    return message
+
+
 COMMANDS = {
+    'cobra': _cmd_cobra,
     'setup': _cmd_setup,
     'dpi': _cmd_dpi,
     'dpi-effect': _cmd_dpi_effect, 'dpieffect': _cmd_dpi_effect,
@@ -313,7 +336,7 @@ def main(argv=None):
         try:
             return command(argv[1:])
         except (device.DeviceNotFound, ValueError) as exc:
-            raise SystemExit(f"Error: {exc}")
+            raise SystemExit(_error(exc))
     action, color = parse_action(argv)
     try:
         if action == 'off':
@@ -324,4 +347,4 @@ def main(argv=None):
             routes = device.send_color(r, g, b)
             print(f"Colour #{r:02X}{g:02X}{b:02X} sent (via {', '.join(routes)})")
     except device.DeviceNotFound as exc:
-        raise SystemExit(f"Error: {exc}")
+        raise SystemExit(_error(exc))

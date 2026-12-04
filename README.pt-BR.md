@@ -9,6 +9,10 @@ de Windows.** Iluminação RGB, DPI, taxa de polling, remapeamento de botões e
 combinações de teclas, por interface gráfica ou linha de comando. A interface
 está em português e inglês.
 
+O **M711** comum (sem "Pro", com fio) também é suportado, com um conjunto de
+funções menor — veja [O M711 comum](#o-m711-comum-sem-pro). O app identifica
+qual dos dois está conectado.
+
 A Redragon só oferece o software de configuração para Windows. Este projeto
 conversa direto com o mouse: o protocolo USB foi descoberto por engenharia
 reversa, capturando o tráfego do aplicativo oficial com `usbmon` + Wireshark, e
@@ -65,8 +69,43 @@ foram conferidas com eles.
 Se o [libratbag](https://github.com/libratbag/libratbag) / Piper não lista o seu
 Redragon, este projeto é uma alternativa para este modelo.
 
-> **Atenção:** o **M711 Cobra** comum (sem "Pro") é outro mouse, com outro chip
-> (`04d9:fc30`) — este projeto não serve para ele.
+## O M711 comum (sem Pro)
+
+O **M711 Cobra** com fio parece o Pro, mas tem outro chip — Holtek
+**`04d9:fc30`** — e outro protocolo: relatórios maiores na interface USB 2,
+uma memória com **cinco perfis** e gravações que só valem dentro de uma
+"sessão" (destravar/travar). Ele tem código próprio (`core/cobra_protocol.py`,
+`core/cobra_device.py`) e páginas próprias; o app escolhe essas páginas quando
+encontra esse mouse e oferece a troca quando os dois estão conectados.
+
+O que funciona, por padrão nos cinco perfis (assim a troca de perfil não perde
+a configuração):
+
+- **DPI** — de 100 a 5000, em passos de 100, um valor único ou cinco níveis
+- **Botões** — os oito, incluindo os três de cima: botões de mouse, DPI +/−,
+  modo do LED e teclas de mídia (tocar/pausar, próxima, anterior, parar,
+  volume, mudo)
+- **Brilho do LED** — a cor e o efeito ficam como estão
+
+```bash
+open-m711pro cobra                     # tudo o que está gravado no mouse
+open-m711pro cobra dpi 600             # os cinco níveis, nos cinco perfis
+open-m711pro cobra button 6 playpause  # 6, 7, 8 = os três botões de cima
+open-m711pro cobra brightness 1        # 1-3
+open-m711pro cobra dpi 3 1600 --profile 2
+```
+
+<p align="center">
+  <img src="assets/pt-BR/cobra-buttons.png" alt="Página de botões do M711 comum" width="560">
+</p>
+
+**Experimental, e verificado numa revisão só.** Ainda não há captura do app
+oficial para esse mouse. Cada gravação que o app faz já foi enviada a um M711
+de verdade, revisão `0x0712`, e o efeito foi confirmado relendo a memória; o
+app também relê depois de cada gravação. Outras revisões usam outro mapa de
+memória, então em qualquer revisão que não seja a `0x0712` o app só lê, e a
+linha de comando exige `--force` para gravar. Para ver a sua:
+`lsusb -v -d 04d9:fc30 | grep bcdDevice`.
 
 ## O que funciona
 
@@ -301,13 +340,17 @@ main.py                  ponto de entrada (interface sem argumentos, CLI com arg
 m711pro/
 ├── __main__.py          o mesmo despacho para `python3 -m m711pro` + entry points
 ├── core/
-│   ├── protocol.py      montagem de pacotes + checksums — LÓGICA PURA, sem I/O
-│   ├── device.py        I/O via hidraw (find_devices, send_*, read_*)
+│   ├── protocol.py      M711 Pro: montagem de pacotes + checksums — LÓGICA PURA
+│   ├── device.py        M711 Pro: I/O via hidraw (find_devices, send_*, read_*)
+│   ├── cobra_protocol.py  M711 comum: frames, mapa de memória, tabela de DPI — LÓGICA PURA
+│   ├── cobra_device.py  M711 comum: I/O via hidraw, gravação em sessão com releitura
+│   ├── detect.py        qual mouse está conectado
 │   └── state.py         salva localmente o último estado aplicado
-├── cli/commands.py      linha de comando
+├── cli/                 linha de comando (commands.py; cobra.py para o M711 comum)
 ├── system.py            `open-m711pro setup`: regra udev e atalho no menu
 ├── ui/
 │   ├── qt.py            interface PySide6
+│   ├── cobra_qt.py      as páginas do M711 comum
 │   ├── i18n.py          textos da interface em inglês e português
 │   ├── tk.py            interface alternativa em tkinter
 │   └── theme.py         paleta e constantes visuais
@@ -472,6 +515,18 @@ no Redragon M913:
   estendido `0x0100 + 0x20 × índice`.
 - [**mouse_m908**](https://github.com/dokutan/mouse_m908) (GPL-3.0) — o trabalho
   de protocolo original em que o m913-ctl se baseia.
+
+Para o M711 comum (Holtek `04d9:fc30`), o mapa de memória, o formato dos
+frames e a tabela de DPI vêm de:
+
+- [**bluedragon**](https://github.com/geovannyAvelar/bluedragon) (LGPL-3.0) —
+  mapa de memória, frames, códigos das ações de botão, tabela de DPI.
+- [**redragon-rgb**](https://github.com/codingkoala/redragon-rgb) (GPL-3.0) —
+  a sessão destravar/travar e a fórmula do DPI real do sensor.
+
+Os dois foram conferidos num M711 de verdade (revisão `0x0712`) relendo cada
+gravação; foi assim que descobrimos que a gravação de DPI fora da sessão é
+ignorada sem erro nos perfis 2 a 5.
 
 A nossa fórmula de DPI foi validada de forma independente com a tabela de
 códigos deles. Onde o nosso hardware discorda deles, seguimos as nossas medições e dizemos

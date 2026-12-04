@@ -15,6 +15,9 @@ import importlib.util
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+# Like pytest's default import mode: test modules can share helpers
+# (test_cobra_cli reuses test_cobra_device's simulated mouse).
+sys.path.insert(0, os.path.join(ROOT, 'tests'))
 
 
 def main():

@@ -76,6 +76,20 @@ ERRORS_PT = [
     ("mouse not found",
      "mouse não encontrado — confira se o dongle está conectado, o mouse ligado "
      "e se nenhuma máquina virtual capturou o dispositivo."),
+    ("M711 (04d9:fc30) not found",
+     "M711 não encontrado — confira se o cabo está conectado."),
+    ("the M711 was found",
+     "o M711 foi encontrado ({nodes}), mas este usuário não tem permissão para "
+     "abri-lo — a regra udev não está instalada ou não foi aplicada. Rode "
+     "'open-m711pro setup' (num clone: 'sudo sh packaging/install.sh') e "
+     "reconecte o mouse."),
+    ("this M711 is revision",
+     "esta revisão do M711 não foi testada: a leitura funciona, mas a gravação "
+     "só foi verificada na revisão 0x0712 e outras revisões usam outro mapa de "
+     "memória. Para gravar mesmo assim, use a linha de comando com --force."),
+    ("profile ",
+     "a gravação foi enviada, mas o mouse não confirmou ao reler — nada mais "
+     "foi alterado."),
     ("no interface accepted the command",
      "nenhuma interface aceitou o comando."),
     ("could not read",
@@ -207,6 +221,48 @@ PT = {
     "Volume up": "Volume +",
     "Volume down": "Volume −",
     "unknown slot": "desconhecido",
+
+    # model detection
+    "● {name} detected": "● {name} detectado",
+    "No mouse detected": "Nenhum mouse detectado",
+    "{name} detected.": "{name} detectado.",
+    "M711 Pro and M711 detected — choose one in the sidebar.":
+        "M711 Pro e M711 detectados — escolha um na barra lateral.",
+    "No supported mouse detected — plug in the M711 Pro or the M711.":
+        "Nenhum mouse compatível detectado — conecte o M711 Pro ou o M711.",
+
+    # the plain M711 (cobra_qt.py)
+    "Read from the M711.": "Lido do M711.",
+    "Apply to all five profiles": "Aplicar nos cinco perfis",
+    "The M711 keeps five profiles; writing all of them keeps the setting when "
+    "the mouse switches profile.":
+        "O M711 guarda cinco perfis; gravar em todos mantém a configuração "
+        "quando o mouse troca de perfil.",
+    "all five profiles": "nos cinco perfis",
+    "profile {n}": "perfil {n}",
+    "now ≈{real}": "hoje ≈{real}",
+    "5 levels": "5 níveis",
+    "The M711 stores DPI in steps of 100 (100-5000). Values are shown the way "
+    "the official app shows them, with the real one beside them when it "
+    "differs (700 is really ≈667).":
+        "O M711 guarda o DPI em passos de 100 (100-5000). Os valores aparecem "
+        "como no app oficial, com o valor real ao lado quando é diferente "
+        "(700 na verdade é ≈667).",
+    "DPI = {dpi} on every level, {where}": "DPI = {dpi} em todos os níveis, {where}",
+    "Level {n} = {dpi}, {where}": "Nível {n} = {dpi}, {where}",
+    "LED mode": "Modo do LED",
+    "Click a number on the mouse to jump to its row. Buttons 6, 7 and 8 are "
+    "the three on top, from the wheel back.":
+        "Clique num número do mouse para ir até a linha dele. Os botões 6, 7 e "
+        "8 são os três de cima, a partir da roda.",
+    "Button {n} = {action}, {where}": "Botão {n} = {action}, {where}",
+    "Colour and effect stay as they are: on this model only the brightness has "
+    "been verified so far. The LED mode button on the mouse (if you kept it) "
+    "still cycles the effects.":
+        "A cor e o efeito ficam como estão: neste modelo, por enquanto, só o "
+        "brilho foi verificado. O botão de modo do LED no mouse (se você o "
+        "manteve) continua alternando os efeitos.",
+    "Brightness = {n}, {where}": "Brilho = {n}, {where}",
     "Keyboard key": "Tecla do teclado",
     "Key combination": "Combinação",
     "Button {n} = key '{key}'": "Botão {n} = tecla '{key}'",

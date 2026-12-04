@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QSpinBox, QScrollArea, QCheckBox, QAbstractSpinBox, QStyle, QStyleOptionButton,
 )
 
-from ..core import device, state, protocol
+from ..core import detect, device, state, protocol
 from ..data.hid_keys import KEYS
 from .i18n import tr, tr_error, LANGUAGES, language, set_language
 
@@ -92,6 +92,7 @@ QPushButton#lang {{
 }}
 QPushButton#lang:hover {{ color: #e8eaed; }}
 QPushButton#lang:checked {{ color: {ACCENT}; border: 1px solid {ACCENT}; }}
+QLabel#detected {{ color: {ACCENT}; font-size: 11px; }}
 QCheckBox {{ color: #e8eaed; spacing: 8px; }}
 QCheckBox:disabled {{ color: #5a5f68; }}
 QCheckBox::indicator {{
@@ -1032,8 +1033,12 @@ class MouseDiagram(QWidget):
     }
     R = 11                             # badge radius
 
-    def __init__(self):
+    def __init__(self, buttons=None):
         super().__init__()
+        # Another model passes its own {label: ((x, y), slot, role)} map; the
+        # drawing itself is the same shell for both M711s.
+        if buttons is not None:
+            self.BUTTONS = buttons
         self.setMinimumSize(190, 250)
         self.setCursor(Qt.PointingHandCursor)
         self._active = None            # highlighted table index
@@ -1428,6 +1433,12 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("open-m711pro — Redragon M711 Pro")
         self.resize(940, 660)      # 620 keeps most of the 16 button rows on screen
+        # Which mouse: the Pro (Compx) or the plain M711 (Holtek). Detection only
+        # reads sysfs. With both plugged in the sidebar offers a switch.
+        self.models = detect.detect()
+        saved = state.load().get("model")
+        self.model = (saved if saved in self.models
+                      else self.models[0] if self.models else "pro")
         self._build(0)
 
     def _build(self, page):
@@ -1443,19 +1454,41 @@ class MainWindow(QMainWindow):
 
         sidebar = QWidget(); sidebar.setObjectName("sidebar"); sidebar.setFixedWidth(180)
         sl = QVBoxLayout(sidebar); sl.setContentsMargins(0, 18, 0, 14); sl.setSpacing(0)
-        brand = QLabel("M711 PRO"); brand.setObjectName("brand")
+        name = detect.NAMES[self.model]
+        brand = QLabel(name.upper()); brand.setObjectName("brand")
         brand.setContentsMargins(18, 0, 0, 0)
         sub = QLabel("open-m711pro"); sub.setObjectName("muted")
         sub.setContentsMargins(18, 0, 0, 0)
-        sl.addWidget(brand); sl.addWidget(sub); sl.addSpacing(18)
+        self.detected = QLabel(tr("● {name} detected", name=name)
+                               if self.model in self.models
+                               else tr("No mouse detected"))
+        self.detected.setObjectName("detected" if self.model in self.models
+                                    else "muted")
+        self.detected.setContentsMargins(18, 4, 0, 0)
+        sl.addWidget(brand); sl.addWidget(sub); sl.addWidget(self.detected)
+        # Both mice plugged in: one chip per model.
+        self.model_btns = {}
+        if len(self.models) > 1:
+            mr = QHBoxLayout(); mr.setContentsMargins(18, 8, 18, 0); mr.setSpacing(6)
+            for model in self.models:
+                chip = QPushButton(detect.NAMES[model]); chip.setObjectName("lang")
+                chip.setCheckable(True); chip.setChecked(model == self.model)
+                chip.setCursor(Qt.PointingHandCursor)
+                chip.clicked.connect(lambda _=False, m=model: self._set_model(m))
+                mr.addWidget(chip); self.model_btns[model] = chip
+            mr.addStretch(); sl.addLayout(mr)
+        sl.addSpacing(18)
 
         self.stack = QStackedWidget()
-        self.lighting = LightingPage(); self.lighting.status.connect(self._status)
-        self.stack.addWidget(self.lighting)
-        self.dpi = DpiPage(); self.dpi.status.connect(self._status)
-        self.stack.addWidget(self.dpi)
-        self.buttons = ButtonsPage(); self.buttons.status.connect(self._status)
-        self.stack.addWidget(self.buttons)
+        if self.model == "cobra":
+            from .cobra_qt import CobraButtonsPage, CobraDpiPage, CobraLightingPage
+            pages = (CobraLightingPage, CobraDpiPage, CobraButtonsPage)
+        else:
+            pages = (LightingPage, DpiPage, ButtonsPage)
+        self.lighting, self.dpi, self.buttons = (cls() for cls in pages)
+        for widget in (self.lighting, self.dpi, self.buttons):
+            widget.status.connect(self._status)
+            self.stack.addWidget(widget)
 
         self.nav_btns = []
         for i, name in enumerate(["Lighting", "Sensitivity (DPI)", "Buttons"]):
@@ -1480,10 +1513,22 @@ class MainWindow(QMainWindow):
         top.addWidget(sidebar); top.addWidget(self.stack, 1)
         outer.addLayout(top, 1)
 
-        self.status = QLabel(tr("Ready.")); self.status.setObjectName("statusbar")
+        notice = (tr("{name} detected.", name=name) if len(self.models) == 1 else
+                  tr("M711 Pro and M711 detected — choose one in the sidebar.")
+                  if len(self.models) > 1 else
+                  tr("No supported mouse detected — plug in the M711 Pro or the M711."))
+        self.status = QLabel(notice); self.status.setObjectName("statusbar")
         outer.addWidget(self.status)
 
         self._go(page)
+
+    def _set_model(self, model):
+        if model == self.model:
+            self.model_btns[model].setChecked(True)
+            return
+        self.model = model
+        state.save({**state.load(), "model": model})
+        self._build(self.stack.currentIndex())
 
     def _set_language(self, code, persist=True):
         if code == language():
@@ -1498,10 +1543,8 @@ class MainWindow(QMainWindow):
         for i, b in enumerate(self.nav_btns):
             b.setChecked(i == idx)
         current = self.stack.currentWidget()
-        if current is self.dpi:
-            self.dpi.ensure_loaded()      # the read is slow; only when the tab opens
-        elif current is self.buttons:
-            self.buttons.ensure_loaded()
+        if hasattr(current, "ensure_loaded"):
+            current.ensure_loaded()       # the read is slow; only when the tab opens
 
     def _status(self, msg, is_error):
         color = "#ff6b6b" if is_error else "#8b9098"

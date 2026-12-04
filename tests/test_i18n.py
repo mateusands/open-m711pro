@@ -25,8 +25,10 @@ def test_every_translation_keeps_its_placeholders():
 def test_every_string_the_interface_asks_for_is_translated():
     # scan the UI source for tr("...") literals: each must have a PT entry
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "m711pro", "ui", "qt.py")) as handle:
-        source = handle.read()
+    source = ""
+    for name in ("qt.py", "cobra_qt.py"):
+        with open(os.path.join(root, "m711pro", "ui", name)) as handle:
+            source += handle.read()
     asked = set()
     for match in re.finditer(r'tr\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)', source):
         asked.add("".join(re.findall(r'"((?:[^"\\]|\\.)*)"', match.group(1))))
