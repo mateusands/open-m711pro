@@ -25,6 +25,8 @@ def test_the_udev_rule_ships_inside_the_package():
     assert 'ATTRS{idProduct}=="fa07"' in rule
     assert 'ATTRS{idProduct}=="fa08"' in rule
     assert 'TAG+="uaccess"' in rule
+    # the plain M711 (Holtek): its configuration interface is hidraw too
+    assert 'ATTRS{idVendor}=="04d9", ATTRS{idProduct}=="fc30"' in rule
 
 
 def test_pyproject_declares_the_data_files():

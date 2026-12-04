@@ -48,6 +48,10 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="25a7", ATTRS{idProduct}=="fa07", TAG+="ua
 # Mouse (own radio or USB cable)
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="25a7", ATTRS{idProduct}=="fa08", TAG+="uaccess"
 
+# The plain M711 "Cobra" (non-Pro, wired): a different chip, Holtek 04d9:fc30.
+# Its configuration interface (interface 2) is a hidraw node as well.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04d9", ATTRS{idProduct}=="fc30", TAG+="uaccess"
+
 # --- Fallback for systems without systemd-logind -----------------------------
 # Comment out the two rules above and uncomment these, then add yourself to the
 # group:  sudo usermod -aG plugdev $USER   (log out and back in)
